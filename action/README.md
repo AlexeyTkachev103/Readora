@@ -37,7 +37,7 @@ Keep the workflow file and its run sequence; do not reset numbering. Deliver new
 versions from new runs on the latest main branch. Rerunning an older run rebuilds
 older source and is not a newer release. The stable bundle identifier is
 `app.vestitsky.readora`; keep the same signing identity when upgrading an installed
-copy. Versions appear in the app's About dialog and in each IPA filename.
+copy. Versions appear in the app's Settings and in each IPA filename.
 
 The packaging script checks the version inside `Runner.app/Info.plist` and refuses
 to publish an IPA whose embedded identifiers do not match the requested build.

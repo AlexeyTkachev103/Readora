@@ -48,7 +48,7 @@ struct PDFExtractionTests {
     expectFailure(.too_large) { try PDFTextExtractor.extract(fixture, maxTextBytes: 5) }
     expectFailure(.too_large) { try PDFTextExtractor.extract(fixture, maxFileBytes: 5) }
     let document = PDFDocument(data: fixture)!
-    let locked = document.dataRepresentation(options: [.userPasswordOption: "test-password", .ownerPasswordOption: "test-owner"])!
+    let locked = document.dataRepresentation(options: [PDFDocumentWriteOption.userPasswordOption.rawValue: "test-password", PDFDocumentWriteOption.ownerPasswordOption.rawValue: "test-owner"])!
     precondition(PDFDocument(data: locked)!.isLocked)
     expectFailure(.locked) { try PDFTextExtractor.extract(locked) }
     print("6 native PDFKit checks passed (Unicode, page order, blank, corrupt, size limits, encrypted).")
