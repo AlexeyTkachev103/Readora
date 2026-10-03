@@ -1,12 +1,13 @@
 # Readora
 
-A Flutter app for iPhone that reads Markdown and text aloud and remembers your place.
+A Flutter app for iPhone that reads books and documents aloud and remembers your place.
 
-## First version
+## Features
 
 Readora now includes:
 
-- Import from Files (`.md`, `.markdown`, and UTF-8 `.txt`, up to 10 MB), or paste text.
+- Import PDF and EPUB books from Files (up to 50 MB), with a text preview before saving.
+- Import Markdown and UTF-8 text (`.md`, `.markdown`, `.txt`, up to 10 MB), or paste text.
 - A local SQLite library that keeps its own copy of each document.
 - English and Russian sentence segmentation, including long-segment limits.
 - Apple system speech, per-document voice and pace, and highlighted reading text.
@@ -14,7 +15,8 @@ Readora now includes:
 - Saved progress, named bookmarks, listening history, and recoverable trash.
 - Background audio and system media controls through `audio_service`.
 - Handling for interruptions and disconnected headphones without automatic resume.
-- A Cupertino interface, an app icon, and an About dialog showing the installed version.
+- A Cupertino interface with saved **System / Light / Dark** appearance in Settings.
+- An app icon and installed version/build shown in Settings.
 
 Pause and resume restart the current segment. Progress is checkpointed every five
 seconds, at segment transitions, and at app lifecycle events. A force kill can
@@ -27,8 +29,32 @@ Accessibility settings before using airplane mode. This app does not send docume
 text to a remote speech service and does not bundle Kokoro or Silero models.
 
 The original product brief is preserved in [docs/PRODUCT_BRIEF.md](docs/PRODUCT_BRIEF.md).
-PDF/EPUB import, cloud sync, audio export, and a share extension remain future work.
+Cloud sync, audio export, and a share extension remain future work.
 The first version streams system speech; it does not create a persistent audio cache.
+
+## Importing books and choosing a theme
+
+Tap **Add a document → Import from Files** and choose a PDF or EPUB. Review its
+extracted text, edit the title, choose a language if needed, and tap **Save**.
+The full extracted text is stored locally and uses the same speech, progress,
+bookmarks, and trash features as other documents. Original page layouts, images,
+and binary book files are not stored or rendered.
+
+PDF text is extracted on-device using Apple's PDFKit, in page order. Scanned or
+image-only PDFs need OCR before importing; no OCR is included. Password-protected
+or copy-restricted PDFs need an unlocked, copyable version. Complex multi-column
+PDF layouts may produce imperfect reading order. PDF imports allow up to 5,000 pages.
+
+EPUB 2/3 content is read in package spine order, with book-title metadata and
+Unicode text. Navigation documents, scripts, styles, and non-linear supplemental
+items are skipped. Standard font obfuscation is accepted; DRM-protected books are
+rejected with an explanation. The text limit is 10 MB per import. EPUB expansion
+is bounded to 200 MB with a 20 MB limit per text entry. Very large books should be
+split before importing.
+
+Use the library's **gear icon → Appearance → Dark** to enable the dark theme.
+**System** follows the iPhone setting. The choice survives app restarts; upgrading
+an existing library adds the setting without replacing reading data.
 
 ## Stack and target
 
@@ -37,7 +63,8 @@ The first version streams system speech; it does not create a persistent audio c
 - Bundle identifier: `app.vestitsky.readora`.
 - SQLite (`sqflite`), Apple speech via `flutter_tts`, and `audio_service` /
   `audio_session` for background controls.
-- Native Files picker via `file_selector`.
+- Native Files picker via `file_selector`, PDFKit text extraction, and EPUB parsing
+  with `archive`, `xml`, and `html`.
 - No account, backend, or FreeDictor service required.
 
 Dependency setup uses Swift Package Manager plus Flutter's CocoaPods fallback for
@@ -62,9 +89,14 @@ contains only an iOS platform target.
 
 Automated tests exercise sentence parsing, imports, SQLite transactions,
 bookmarks/trash, playback state and cancellation, native speech callback mapping,
-the create/play/bookmark UI flow, and IPA version/packaging checks.
+the create/play/bookmark UI flow, EPUB spine order and protection handling, book-import
+previews/errors/cancellation, theme changes and persistence, and IPA version/packaging checks.
+CI also compiles and runs `tool/test_pdf.swift` against the same PDFKit extractor used
+on iPhone, covering real Unicode/page-order fixtures, blank and corrupt PDFs, size
+limits, and encrypted PDFs.
 
-Real-device acceptance remains necessary for voice quality, downloaded voices in
+Real-device acceptance remains necessary for the Files picker, representative books,
+iOS PDFKit behavior, voice quality, downloaded voices in
 airplane mode, long-running lock-screen playback, phone calls, headphones, and
 sideloaded upgrades. Automated checks and successful compilation do not substitute
 for those device tests.
@@ -100,7 +132,7 @@ workflow run and includes both run number and attempt in the build number:
 - Retry of that run: `0.1.1 (202)`.
 
 Both identifiers are passed to Flutter and verified inside the built app. They
-also appear in the app's About dialog, artifact name, and IPA filename. Preserve
+also appear in the app's Settings, artifact name, and IPA filename. Preserve
 this numbering for future deliveries and use the latest source for new versions.
 See [action/README.md](action/README.md) for the full rules. Keep the same bundle ID
 and signing identity when upgrading to preserve the installed app and its library.
@@ -109,9 +141,9 @@ and signing identity when upgrading to preserve the installed app and its librar
 
 ```text
 lib/domain/           Documents, parsing, speech and storage interfaces
-lib/application/      Import use case and serialized playback session
-lib/infrastructure/   SQLite, Files picker, speech, and media-control adapters
-lib/presentation/     Cupertino library, reader, import, bookmarks, and trash
+lib/application/      Import, appearance, and serialized playback session
+lib/infrastructure/   SQLite, book decoding, Files picker, speech, and media controls
+lib/presentation/     Cupertino library, reader, import, settings, bookmarks, and trash
 ios/                  iPhone application and audio background configuration
 test/                 Behavioral and widget tests
 tool/                 Tested version resolution and IPA packaging

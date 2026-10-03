@@ -1,5 +1,5 @@
 name: readora
-description: A private iPhone library for listening to Markdown and text.
+description: A private iPhone library for listening to books and documents.
 publish_to: none
 version: 0.1.0+1
 
@@ -14,6 +14,8 @@ dependencies:
   audio_session: ^0.2.4
   file_selector: ^1.1.0
   flutter_tts: ^4.2.5
+  archive: ^4.0.9
+  xml: ^6.6.1
   html: ^0.15.6
   markdown: ^7.3.1
   package_info_plus: ^10.2.2

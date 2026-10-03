@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 import '../domain/document.dart';
+import '../domain/appearance_store.dart';
 import '../domain/library_repository.dart';
 
-class SqliteLibrary implements LibraryRepository {
+class SqliteLibrary implements LibraryRepository, AppearanceStore {
   SqliteLibrary._(this._db);
   final Database _db;
 
@@ -17,12 +18,16 @@ class SqliteLibrary implements LibraryRepository {
     final db = await dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA synchronous = FULL');
         },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) await _createSettings(db);
+        },
         onCreate: (db, version) async {
+          await _createSettings(db);
           await db.execute('''CREATE TABLE documents (
           id TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT NOT NULL,
           language TEXT NOT NULL, segments TEXT NOT NULL, segment_count INTEGER NOT NULL,
@@ -48,6 +53,32 @@ class SqliteLibrary implements LibraryRepository {
       ),
     );
     return SqliteLibrary._(db);
+  }
+
+  static Future<void> _createSettings(Database db) => db.execute(
+    'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  );
+
+  @override
+  Future<AppAppearance> readAppearance() async {
+    final rows = await _db.query(
+      'settings',
+      where: 'key = ?',
+      whereArgs: ['appearance'],
+    );
+    final value = rows.isEmpty ? null : rows.single['value'];
+    return AppAppearance.values
+            .where((mode) => mode.name == value)
+            .firstOrNull ??
+        AppAppearance.system;
+  }
+
+  @override
+  Future<void> writeAppearance(AppAppearance appearance) async {
+    await _db.insert('settings', {
+      'key': 'appearance',
+      'value': appearance.name,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static Future<String> _defaultPath(DatabaseFactory factory) async =>

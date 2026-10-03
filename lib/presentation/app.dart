@@ -2,44 +2,72 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import '../application/document_import.dart';
 import '../application/playback_controller.dart';
+import '../application/appearance_controller.dart';
+import '../domain/appearance_store.dart';
+import 'settings.dart';
 import '../domain/document.dart';
 import '../domain/library_repository.dart';
 import '../infrastructure/file_import.dart';
 import 'reader.dart';
 import 'shared.dart';
 
-class ReadoraApp extends StatelessWidget {
+class ReadoraApp extends StatefulWidget {
   const ReadoraApp({
     super.key,
     required this.library,
     required this.player,
     required this.versionLabel,
     this.pickFile,
+    this.appearance,
   });
   final LibraryRepository library;
   final PlaybackController player;
   final String versionLabel;
   final Future<ImportedText?> Function()? pickFile;
+  final AppearanceController? appearance;
   @override
-  Widget build(BuildContext context) => CupertinoApp(
-    title: 'Readora',
-    debugShowCheckedModeBanner: false,
-    theme: const CupertinoThemeData(
-      primaryColor: accent,
-      scaffoldBackgroundColor: canvas,
-      textTheme: CupertinoTextThemeData(
-        textStyle: TextStyle(
-          fontFamily: '.SF Pro Text',
-          fontSize: 16,
-          color: ink,
+  State<ReadoraApp> createState() => _ReadoraAppState();
+}
+
+class _ReadoraAppState extends State<ReadoraApp> {
+  late final AppearanceController _appearance =
+      widget.appearance ?? AppearanceController(store: MemoryAppearanceStore());
+  @override
+  void dispose() {
+    if (widget.appearance == null) _appearance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _appearance,
+    builder: (context, _) => CupertinoApp(
+      title: 'Readora',
+      debugShowCheckedModeBanner: false,
+      theme: CupertinoThemeData(
+        brightness: switch (_appearance.value) {
+          AppAppearance.system => null,
+          AppAppearance.light => Brightness.light,
+          AppAppearance.dark => Brightness.dark,
+        },
+        primaryColor: accent,
+        primaryContrastingColor: buttonInk,
+        scaffoldBackgroundColor: canvas,
+        textTheme: const CupertinoTextThemeData(
+          textStyle: TextStyle(
+            fontFamily: '.SF Pro Text',
+            fontSize: 16,
+            color: ink,
+          ),
         ),
       ),
-    ),
-    home: LibraryPage(
-      library: library,
-      player: player,
-      versionLabel: versionLabel,
-      pickFile: pickFile ?? pickTextFile,
+      home: LibraryPage(
+        library: widget.library,
+        player: widget.player,
+        versionLabel: widget.versionLabel,
+        pickFile: widget.pickFile ?? pickTextFile,
+        appearance: _appearance,
+      ),
     ),
   );
 }
@@ -51,11 +79,13 @@ class LibraryPage extends StatefulWidget {
     required this.player,
     required this.versionLabel,
     required this.pickFile,
+    required this.appearance,
   });
   final LibraryRepository library;
   final PlaybackController player;
   final String versionLabel;
   final Future<ImportedText?> Function() pickFile;
+  final AppearanceController appearance;
   @override
   State<LibraryPage> createState() => _LibraryPageState();
 }
@@ -63,6 +93,7 @@ class LibraryPage extends StatefulWidget {
 class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   List<DocumentSummary> _docs = [];
   bool _loading = true;
+  bool _importing = false;
   String? _error;
   @override
   void initState() {
@@ -135,10 +166,12 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   }
 
   Future<void> _add() async {
+    if (_importing) return;
     final choice = await showCupertinoModalPopup<String>(
       context: context,
       builder: (ctx) => CupertinoActionSheet(
         title: const Text('Add to your library'),
+        message: const Text('PDF · EPUB · Markdown · text'),
         actions: [
           CupertinoActionSheetAction(
             onPressed: () => Navigator.pop(ctx, 'file'),
@@ -162,7 +195,13 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     if (!mounted) return;
     if (choice == 'file') {
       await guarded(context, () async {
-        final input = await widget.pickFile();
+        setState(() => _importing = true);
+        ImportedText? input;
+        try {
+          input = await widget.pickFile();
+        } finally {
+          if (mounted) setState(() => _importing = false);
+        }
         if (input != null && mounted) await _new(input);
       });
     }
@@ -187,29 +226,17 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         style: TextStyle(fontWeight: FontWeight.w700),
       ),
       leading: CupertinoButton(
+        key: const Key('settings'),
         padding: EdgeInsets.zero,
-        onPressed: () => showCupertinoDialog<void>(
-          context: context,
-          builder: (ctx) => CupertinoAlertDialog(
-            title: const Text('Made for listening'),
-            content: Text(
-              'Readora ${widget.versionLabel}\n\n'
-              'Your library stays on this iPhone. English and Russian use system voices. '
-              'Download voices in iPhone Settings before listening offline.\n\n'
-              'Pause and resume return to the beginning of the current text segment.',
+        onPressed: () => Navigator.of(context).push(
+          CupertinoPageRoute<void>(
+            builder: (_) => SettingsPage(
+              appearance: widget.appearance,
+              versionLabel: widget.versionLabel,
             ),
-            actions: [
-              CupertinoDialogAction(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Done'),
-              ),
-            ],
           ),
         ),
-        child: const Icon(
-          CupertinoIcons.info_circle,
-          semanticLabel: 'About Readora',
-        ),
+        child: const Icon(CupertinoIcons.gear, semanticLabel: 'Settings'),
       ),
       trailing: CupertinoButton(
         padding: EdgeInsets.zero,
@@ -226,9 +253,9 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
                     children: [
-                      const Text(
+                      Text(
                         'YOUR PERSONAL LISTENING LIBRARY',
-                        style: eyebrow,
+                        style: eyebrowStyle(context),
                       ),
                       const SizedBox(height: 12),
                       const Text(
@@ -241,9 +268,9 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'A little more room for the things you want to read.',
-                        style: secondary,
+                        style: secondaryStyle(context),
                       ),
                       const SizedBox(height: 28),
                       if (_error != null) ...[
@@ -265,10 +292,10 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
+                              Icon(
                                 CupertinoIcons.book,
                                 size: 42,
-                                color: accent,
+                                color: accent.resolveFrom(context),
                               ),
                               const SizedBox(height: 24),
                               const Text(
@@ -279,9 +306,9 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              const Text(
-                                'Bring a Markdown file, a note, or a long article. Readora will keep your place.',
-                                style: secondary,
+                              Text(
+                                'Bring a PDF, an EPUB book, a Markdown file, or a note. Readora will keep your place.',
+                                style: secondaryStyle(context),
                               ),
                               const SizedBox(height: 24),
                               CupertinoButton(
@@ -303,7 +330,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                       if (_docs.isNotEmpty) ...[
                         Text(
                           '${_docs.length} ${_docs.length == 1 ? 'DOCUMENT' : 'DOCUMENTS'}',
-                          style: eyebrow,
+                          style: eyebrowStyle(context),
                         ),
                         const SizedBox(height: 12),
                         for (final doc in _docs)
@@ -324,14 +351,16 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                                         Container(
                                           padding: const EdgeInsets.all(10),
                                           decoration: BoxDecoration(
-                                            color: accent.withValues(alpha: .1),
+                                            color: accent
+                                                .resolveFrom(context)
+                                                .withValues(alpha: .1),
                                             borderRadius: BorderRadius.circular(
                                               12,
                                             ),
                                           ),
-                                          child: const Icon(
+                                          child: Icon(
                                             CupertinoIcons.book_fill,
-                                            color: accent,
+                                            color: accent.resolveFrom(context),
                                             size: 24,
                                           ),
                                         ),
@@ -350,10 +379,10 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                                           ),
                                         ),
                                         const SizedBox(width: 8),
-                                        const Icon(
+                                        Icon(
                                           CupertinoIcons.chevron_right,
                                           size: 16,
-                                          color: muted,
+                                          color: muted.resolveFrom(context),
                                         ),
                                       ],
                                     ),
@@ -364,7 +393,9 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                                       '${doc.language.startsWith('ru') ? 'Russian' : 'English'} · '
                                       '${doc.completed ? 'Finished' : '${(doc.progress * 100).round()}% read'} · '
                                       '${doc.segmentCount} parts',
-                                      style: secondary.copyWith(fontSize: 13),
+                                      style: secondaryStyle(
+                                        context,
+                                      ).copyWith(fontSize: 13),
                                     ),
                                   ],
                                 ),
@@ -376,7 +407,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                       Center(
                         child: Text(
                           'ON YOUR IPHONE · AT YOUR PACE',
-                          style: eyebrow.copyWith(fontSize: 10),
+                          style: eyebrowStyle(context).copyWith(fontSize: 10),
                         ),
                       ),
                     ],
@@ -389,13 +420,16 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
               child: CupertinoButton.filled(
                 key: const Key('addDocument'),
                 borderRadius: BorderRadius.circular(16),
-                onPressed: _add,
-                child: const Row(
+                onPressed: _importing ? null : _add,
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(CupertinoIcons.add, size: 20),
-                    SizedBox(width: 10),
-                    Text('Add a document'),
+                    if (_importing)
+                      const CupertinoActivityIndicator()
+                    else
+                      const Icon(CupertinoIcons.add, size: 20),
+                    const SizedBox(width: 10),
+                    Text(_importing ? 'Importing book…' : 'Add a document'),
                   ],
                 ),
               ),
@@ -425,7 +459,9 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
   void initState() {
     super.initState();
     _title = TextEditingController(text: widget.input?.title);
-    _text = TextEditingController(text: widget.input?.text);
+    _text = TextEditingController(
+      text: widget.input?.isBook == true ? '' : widget.input?.text,
+    );
   }
 
   @override
@@ -443,7 +479,7 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
     try {
       final d = await DocumentImport().prepare(
         title: _title.text,
-        text: _text.text,
+        text: widget.input?.isBook == true ? widget.input!.text : _text.text,
         language: _language == 'auto' ? null : _language,
         plainText: widget.input?.plainText ?? false,
       );
@@ -476,7 +512,7 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Text('GIVE IT A PLACE IN YOUR LIBRARY', style: eyebrow),
+          Text('GIVE IT A PLACE IN YOUR LIBRARY', style: eyebrowStyle(context)),
           const SizedBox(height: 20),
           CupertinoTextField(
             key: const Key('documentTitle'),
@@ -499,20 +535,49 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
             },
           ),
           const SizedBox(height: 20),
-          CupertinoTextField(
-            key: const Key('documentText'),
-            controller: _text,
-            placeholder: 'Paste Markdown or plain text here…',
-            minLines: 14,
-            maxLines: 24,
-            textAlignVertical: TextAlignVertical.top,
-            padding: const EdgeInsets.all(16),
-            textCapitalization: TextCapitalization.sentences,
-          ),
+          if (widget.input?.isBook == true)
+            Container(
+              key: const Key('bookPreview'),
+              padding: const EdgeInsets.all(20),
+              decoration: cardDecoration(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${widget.input!.formatLabel} · READY TO READ',
+                    style: eyebrowStyle(context),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '${widget.input!.text.substring(0, widget.input!.text.length.clamp(0, 1200))}${widget.input!.text.length > 1200 ? '…' : ''}',
+                    style: TextStyle(
+                      height: 1.6,
+                      color: ink.resolveFrom(context),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'The full extracted text will be saved for reading and listening. Original page layouts and images are not included.',
+                    style: secondaryStyle(context),
+                  ),
+                ],
+              ),
+            )
+          else
+            CupertinoTextField(
+              key: const Key('documentText'),
+              controller: _text,
+              placeholder: 'Paste Markdown or plain text here…',
+              minLines: 14,
+              maxLines: 24,
+              textAlignVertical: TextAlignVertical.top,
+              padding: const EdgeInsets.all(16),
+              textCapitalization: TextCapitalization.sentences,
+            ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'A copy is saved on this iPhone. Your original file can stay exactly where it is.',
-            style: secondary,
+            style: secondaryStyle(context),
           ),
           if (_error != null)
             Padding(
@@ -576,9 +641,9 @@ class _TrashPageState extends State<TrashPage> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                const Text(
+                Text(
                   'Restore a document with its bookmarks and reading progress.',
-                  style: secondary,
+                  style: secondaryStyle(context),
                 ),
                 const SizedBox(height: 20),
                 for (final doc in _docs!)

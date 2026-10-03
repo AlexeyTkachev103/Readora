@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readora/application/playback_controller.dart';
+import 'package:readora/application/document_import.dart';
 import 'package:readora/domain/document.dart';
 import 'package:readora/domain/library_repository.dart';
 import 'package:readora/domain/speech_engine.dart';
@@ -148,6 +149,101 @@ void main() {
       player.dispose();
     },
   );
+  testWidgets(
+    'book import shows progress, confirms a preview and opens the full saved text',
+    (tester) async {
+      final library = MemoryLibrary();
+      final player = PlaybackController(
+        library: library,
+        speech: SilentSpeech(),
+      );
+      final picked = Completer<ImportedText?>();
+      await tester.pumpWidget(
+        ReadoraApp(
+          library: library,
+          player: player,
+          versionLabel: 'test',
+          pickFile: () => picked.future,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('addDocument')));
+      await tester.pumpAndSettle();
+      expect(find.text('PDF · EPUB · Markdown · text'), findsOneWidget);
+      await tester.tap(find.text('Import from Files'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Importing book…'), findsOneWidget);
+      expect(
+        tester
+            .widget<CupertinoButton>(find.byKey(const Key('addDocument')))
+            .onPressed,
+        isNull,
+      );
+      final text =
+          'First page.\n\n${List.filled(100, 'A book sentence.').join(' ')}\n\nLast page.';
+      picked.complete(
+        ImportedText('My PDF book', text, plainText: true, formatLabel: 'PDF'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bookPreview')), findsOneWidget);
+      expect(find.byKey(const Key('documentText')), findsNothing);
+      await tester.tap(find.byKey(const Key('saveDocument')));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+      expect(library.docs.values.single.source, text);
+      expect(library.docs.values.single.segments.last.text, 'Last page.');
+      expect(find.byKey(const Key('playPause')), findsOneWidget);
+      await player.shutdown();
+      await tester.pumpWidget(const SizedBox());
+      player.dispose();
+    },
+  );
+
+  testWidgets('cancelled and failed file imports do not create a document', (
+    tester,
+  ) async {
+    final library = MemoryLibrary();
+    final player = PlaybackController(library: library, speech: SilentSpeech());
+    var fail = false;
+    await tester.pumpWidget(
+      ReadoraApp(
+        library: library,
+        player: player,
+        versionLabel: 'test',
+        pickFile: () async {
+          if (fail) throw const FormatException('Scanned pages need OCR.');
+          return null;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final shouldFail in [false, true]) {
+      fail = shouldFail;
+      await tester.tap(find.byKey(const Key('addDocument')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Import from Files'));
+      await tester.pumpAndSettle();
+      expect(library.docs, isEmpty);
+      expect(find.byKey(const Key('bookPreview')), findsNothing);
+      if (shouldFail) {
+        expect(find.textContaining('Scanned pages need OCR.'), findsOneWidget);
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester
+            .widget<CupertinoButton>(find.byKey(const Key('addDocument')))
+            .onPressed,
+        isNotNull,
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+    player.dispose();
+  });
+
   testWidgets(
     'small phone layout exposes import and version without overflow',
     (tester) async {

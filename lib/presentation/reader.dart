@@ -210,7 +210,7 @@ class _ReaderPageState extends State<ReaderPage> {
                         child: Text(
                           '${d.language.startsWith('ru') ? 'Russian' : 'English'} · '
                           '${d.completed ? 'Finished' : '${(d.progress * 100).round()}% read'}',
-                          style: secondary.copyWith(fontSize: 13),
+                          style: secondaryStyle(context).copyWith(fontSize: 13),
                         ),
                       ),
                       CupertinoButton(
@@ -251,11 +251,17 @@ class _ReaderPageState extends State<ReaderPage> {
                           vertical: 14,
                         ),
                         decoration: BoxDecoration(
-                          color: current ? accent.withValues(alpha: .11) : null,
+                          color: current
+                              ? accent
+                                    .resolveFrom(context)
+                                    .withValues(alpha: .11)
+                              : null,
                           borderRadius: BorderRadius.circular(14),
                           border: Border(
                             left: BorderSide(
-                              color: current ? accent : const Color(0x00000000),
+                              color: current
+                                  ? accent.resolveFrom(context)
+                                  : const Color(0x00000000),
                               width: 3,
                             ),
                           ),
@@ -386,7 +392,7 @@ class _ReaderPageState extends State<ReaderPage> {
                       ),
                       Text(
                         '${Duration(milliseconds: d.listenedMs).inMinutes} min listened',
-                        style: secondary.copyWith(fontSize: 12),
+                        style: secondaryStyle(context).copyWith(fontSize: 12),
                       ),
                     ],
                   ),
@@ -458,7 +464,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Text('A PACE THAT FEELS LIKE YOU', style: eyebrow),
+          Text('A PACE THAT FEELS LIKE YOU', style: eyebrowStyle(context)),
           const SizedBox(height: 16),
           Text(
             '${_speed.toStringAsFixed(2)}×',
@@ -476,7 +482,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             children: [Text('Slower'), Text('Faster')],
           ),
           const SizedBox(height: 28),
-          const Text('VOICE', style: eyebrow),
+          Text('VOICE', style: eyebrowStyle(context)),
           const SizedBox(height: 12),
           _voiceRow('', 'System default'),
           if (_voices == null && _error == null)
@@ -484,14 +490,14 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               padding: EdgeInsets.all(24),
               child: CupertinoActivityIndicator(),
             ),
-          if (_error != null) Text(_error!, style: secondary),
+          if (_error != null) Text(_error!, style: secondaryStyle(context)),
           for (final v in _voices ?? <SpeechVoice>[])
             _voiceRow(v.id, '${v.name} · ${v.language}'),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'Voices are provided by iOS. More voices can be downloaded in iPhone Accessibility settings. '
             'Changes apply to this document and restart its current part.',
-            style: secondary,
+            style: secondaryStyle(context),
           ),
         ],
       ),
@@ -576,12 +582,12 @@ class _SavedPlacesPageState extends State<SavedPlacesPage> {
           : ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                const Text('BOOKMARKS', style: eyebrow),
+                Text('BOOKMARKS', style: eyebrowStyle(context)),
                 const SizedBox(height: 12),
                 if (_bookmarks!.isEmpty)
-                  const Text(
+                  Text(
                     'Tap the bookmark in the reader to keep a place.',
-                    style: secondary,
+                    style: secondaryStyle(context),
                   ),
                 for (final b in _bookmarks!)
                   Row(
@@ -611,12 +617,12 @@ class _SavedPlacesPageState extends State<SavedPlacesPage> {
                     ],
                   ),
                 const SizedBox(height: 32),
-                const Text('LISTENING HISTORY', style: eyebrow),
+                Text('LISTENING HISTORY', style: eyebrowStyle(context)),
                 const SizedBox(height: 12),
                 if (_history.isEmpty)
-                  const Text(
+                  Text(
                     'Your listening history will appear here.',
-                    style: secondary,
+                    style: secondaryStyle(context),
                   ),
                 for (final h in _history)
                   Padding(
@@ -627,7 +633,7 @@ class _SavedPlacesPageState extends State<SavedPlacesPage> {
                         Text(h.action),
                         Text(
                           h.createdAt.toLocal().toString().substring(0, 16),
-                          style: secondary.copyWith(fontSize: 12),
+                          style: secondaryStyle(context).copyWith(fontSize: 12),
                         ),
                       ],
                     ),

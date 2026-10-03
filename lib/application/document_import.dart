@@ -42,7 +42,14 @@ class DocumentImport {
 }
 
 class ImportedText {
-  const ImportedText(this.title, this.text, {this.plainText = false});
+  const ImportedText(
+    this.title,
+    this.text, {
+    this.plainText = false,
+    this.formatLabel,
+  });
   final String title, text;
   final bool plainText;
+  final String? formatLabel;
+  bool get isBook => formatLabel != null;
 }

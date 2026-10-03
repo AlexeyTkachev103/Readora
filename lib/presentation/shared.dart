@@ -1,6 +1,13 @@
 import 'package:flutter/cupertino.dart';
 
-const accent = Color(0xFF28756C);
+const accent = CupertinoDynamicColor.withBrightness(
+  color: Color(0xFF28756C),
+  darkColor: Color(0xFF83D3C5),
+);
+const buttonInk = CupertinoDynamicColor.withBrightness(
+  color: Color(0xFFFFFFFF),
+  darkColor: Color(0xFF102D29),
+);
 const ink = CupertinoDynamicColor.withBrightness(
   color: Color(0xFF203B3C),
   darkColor: Color(0xFFF2F1EB),
@@ -10,16 +17,16 @@ const canvas = CupertinoDynamicColor.withBrightness(
   darkColor: Color(0xFF151D1D),
 );
 const muted = CupertinoColors.systemGrey;
-const secondary = TextStyle(
+TextStyle secondaryStyle(BuildContext context) => TextStyle(
   fontSize: 15,
   height: 1.5,
-  color: CupertinoColors.secondaryLabel,
+  color: CupertinoColors.secondaryLabel.resolveFrom(context),
 );
-const eyebrow = TextStyle(
+TextStyle eyebrowStyle(BuildContext context) => TextStyle(
   fontSize: 11,
   fontWeight: FontWeight.w600,
   letterSpacing: 1.6,
-  color: muted,
+  color: muted.resolveFrom(context),
 );
 BoxDecoration cardDecoration(BuildContext context) => BoxDecoration(
   color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(context),
@@ -37,11 +44,11 @@ class ProgressLine extends StatelessWidget {
       borderRadius: BorderRadius.circular(3),
       child: Container(
         height: 4,
-        color: accent.withValues(alpha: .12),
+        color: accent.resolveFrom(context).withValues(alpha: .12),
         alignment: Alignment.centerLeft,
         child: FractionallySizedBox(
           widthFactor: value.clamp(0, 1),
-          child: Container(color: accent),
+          child: Container(color: accent.resolveFrom(context)),
         ),
       ),
     ),

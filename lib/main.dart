@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'application/playback_controller.dart';
+import 'application/appearance_controller.dart';
 import 'infrastructure/ios_speech_engine.dart';
 import 'infrastructure/readora_audio_handler.dart';
 import 'infrastructure/sqlite_library.dart';
@@ -34,6 +35,10 @@ class _BootstrapState extends State<_Bootstrap> {
     setState(() => _error = null);
     try {
       final library = await SqliteLibrary.open();
+      final appearance = AppearanceController(
+        store: library,
+        initial: await library.readAppearance(),
+      );
       final session = await AudioSession.instance;
       final speech = IosSpeechEngine(
         FlutterTts(),
@@ -67,6 +72,7 @@ class _BootstrapState extends State<_Bootstrap> {
         setState(
           () => _app = ReadoraApp(
             library: library,
+            appearance: appearance,
             player: player,
             versionLabel: '${info.version} (${info.buildNumber})',
           ),
