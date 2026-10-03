@@ -1,0 +1,65 @@
+import importlib.util
+import plistlib
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def module(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tool" / f"{name}.py")
+    result = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(result)
+    return result
+
+class VersionTests(unittest.TestCase):
+    def test_first_build_and_later_runs_have_increasing_identifiers(self):
+        version = module("build_version")
+        self.assertEqual(version.resolve("0.1.0+1", 1, 1), ("0.1.0", "101"))
+        self.assertEqual(version.resolve("0.1.0+1", 2, 1), ("0.1.1", "201"))
+        self.assertEqual(version.resolve("0.1.0+1", 2, 2), ("0.1.1", "202"))
+        self.assertEqual(version.resolve("0.2.0+1", 3, 1), ("0.2.2", "301"))
+
+    def test_invalid_identifiers_are_rejected(self):
+        version = module("build_version")
+        for args in [("oops",1,1),("0.1.0+1",0,1),("0.1.0+1",1,100)]:
+            with self.assertRaises(ValueError):
+                version.resolve(*args)
+
+class PackageTests(unittest.TestCase):
+    def test_archive_contains_actual_executable_correct_version_and_checksum(self):
+        package = module("package_ipa")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            app = root / "Runner.app"
+            app.mkdir()
+            (app / "Runner").write_bytes(b"native executable fixture")
+            (app / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleExecutable": "Runner",
+                "CFBundleIdentifier": "app.vestitsky.readora",
+                "CFBundleShortVersionString": "0.1.0",
+                "CFBundleVersion": "101",
+            }))
+            ipa = package.package(app, root / "action", "0.1.0", "101", "abcdef")
+            with zipfile.ZipFile(ipa) as archive:
+                self.assertIn("Payload/Runner.app/Runner", archive.namelist())
+            self.assertEqual(len(ipa.with_suffix(".ipa.sha256").read_text().split()[0]),64)
+            self.assertTrue((root / "action" / "build-info.json").is_file())
+
+    def test_wrong_binary_version_is_not_published(self):
+        package = module("package_ipa")
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder) / "Runner.app"
+            app.mkdir()
+            (app / "Runner").write_bytes(b"fixture")
+            (app / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleExecutable": "Runner",
+                "CFBundleShortVersionString": "0.1.0",
+                "CFBundleVersion": "1",
+            }))
+            with self.assertRaises(ValueError):
+                package.package(app,Path(folder)/"action","0.1.1","201","abcdef")
+
+if __name__ == "__main__":
+    unittest.main()
