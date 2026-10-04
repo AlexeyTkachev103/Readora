@@ -19,6 +19,9 @@ class ReaderPage extends StatefulWidget {
 
 class _ReaderPageState extends State<ReaderPage> {
   final _scroll = ItemScrollController();
+  final _positions = ItemPositionsListener.create();
+  bool _followScheduled = false;
+  bool _scrolling = false;
   int _lastIndex = 0;
   @override
   void initState() {
@@ -39,15 +42,49 @@ class _ReaderPageState extends State<ReaderPage> {
     setState(() {});
     if (d.currentIndex != _lastIndex) {
       _lastIndex = d.currentIndex;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _scroll.isAttached) {
-          _scroll.scrollTo(
-            index: d.currentIndex,
-            duration: const Duration(milliseconds: 250),
-            alignment: .15,
-          );
-        }
-      });
+      _scheduleFollow();
+    }
+  }
+
+  void _scheduleFollow() {
+    if (_followScheduled || _scrolling) return;
+    _followScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _followScheduled = false;
+      if (mounted) unawaited(_followCurrentSentence());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _followCurrentSentence() async {
+    final d = widget.player.document;
+    if (d == null || !_scroll.isAttached) return;
+    final position = _positions.itemPositions.value
+        .where((item) => item.index == d.currentIndex)
+        .firstOrNull;
+    if (position != null) {
+      final top = position.itemLeadingEdge;
+      final bottom = position.itemTrailingEdge;
+      // Keep visible sentences still. For a sentence taller than the viewport,
+      // reveal its beginning instead of trying to fit the entire item.
+      final visible = top >= 0 && bottom <= 1;
+      final tallStartVisible = bottom - top > 1 && top >= 0 && top <= .15;
+      if (visible || tallStartVisible) return;
+    }
+    _scrolling = true;
+    try {
+      await _scroll.scrollTo(
+        index: d.currentIndex,
+        duration: const Duration(milliseconds: 250),
+        alignment: 0,
+        curve: Curves.easeInOut,
+      );
+    } finally {
+      _scrolling = false;
+      // An in-flight animation must finish before following a newer target.
+      if (mounted && widget.player.document?.currentIndex != d.currentIndex) {
+        _scheduleFollow();
+      }
     }
   }
 
@@ -232,6 +269,7 @@ class _ReaderPageState extends State<ReaderPage> {
             Expanded(
               child: ScrollablePositionedList.builder(
                 itemScrollController: _scroll,
+                itemPositionsListener: _positions,
                 initialScrollIndex: d.currentIndex,
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 itemCount: d.segments.length,

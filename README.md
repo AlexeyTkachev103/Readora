@@ -13,6 +13,8 @@ Readora now includes:
 - Apple system speech with automatic Premium / Enhanced voice selection, voice previews,
   per-document voice and pace, and highlighted reading text.
 - Play, pause, stop, previous/next part, and jump-to-part navigation.
+- Stable reading view: highlighting keeps visible sentences in place and scrolls
+  only to reveal the next sentence when needed.
 - Saved progress, named bookmarks, listening history, and recoverable trash.
 - Background audio and system media controls through `audio_service`.
 - Handling for interruptions and disconnected headphones without automatic resume.
@@ -119,7 +121,8 @@ Automated tests exercise sentence parsing, imports, SQLite transactions,
 bookmarks/trash, playback state and cancellation, native speech callback mapping,
 the create/play/bookmark UI flow, EPUB spine order and protection handling, book-import
 previews/errors/cancellation, theme changes and persistence, quality-ranked voice selection,
-voice preview cancellation and state isolation, and IPA version/packaging checks.
+voice preview cancellation and state isolation, reader scrolling at sentence boundaries
+and during rapid navigation, and IPA version/packaging checks.
 CI also compiles and runs `tool/test_pdf.swift` against the same PDFKit extractor used
 on iPhone, covering real Unicode/page-order fixtures, blank and corrupt PDFs, size
 limits, and encrypted PDFs.
