@@ -1,5 +1,13 @@
 # Changelog
 
+## More natural voice selection
+
+- Prefer installed Premium and Enhanced voices automatically while preserving explicit choices.
+- Group voices by quality and dialect; add download guidance and refresh after returning from Settings.
+- Preview voices at the chosen pace without changing reading progress or saved settings.
+- Stop previews on navigation, backgrounding, interruptions, and system media controls.
+- Preserve automatic IPA version/build increments.
+
 ## PDF/EPUB and dark appearance
 
 - Import text-based PDF and DRM-free EPUB books from Files, with previews before saving.

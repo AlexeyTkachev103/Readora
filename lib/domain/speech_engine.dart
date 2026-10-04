@@ -1,10 +1,14 @@
+enum VoiceQuality { standard, enhanced, premium }
+
 class SpeechVoice {
   const SpeechVoice({
     required this.id,
     required this.name,
     required this.language,
+    this.quality = VoiceQuality.standard,
   });
   final String id, name, language;
+  final VoiceQuality quality;
 }
 
 abstract interface class SpeechEngine {

@@ -10,7 +10,8 @@ Readora now includes:
 - Import Markdown and UTF-8 text (`.md`, `.markdown`, `.txt`, up to 10 MB), or paste text.
 - A local SQLite library that keeps its own copy of each document.
 - English and Russian sentence segmentation, including long-segment limits.
-- Apple system speech, per-document voice and pace, and highlighted reading text.
+- Apple system speech with automatic Premium / Enhanced voice selection, voice previews,
+  per-document voice and pace, and highlighted reading text.
 - Play, pause, stop, previous/next part, and jump-to-part navigation.
 - Saved progress, named bookmarks, listening history, and recoverable trash.
 - Background audio and system media controls through `audio_service`.
@@ -31,6 +32,33 @@ text to a remote speech service and does not bundle Kokoro or Silero models.
 The original product brief is preserved in [docs/PRODUCT_BRIEF.md](docs/PRODUCT_BRIEF.md).
 Cloud sync, audio export, and a share extension remain future work.
 The first version streams system speech; it does not create a persistent audio cache.
+
+## More natural voices
+
+Open a book and tap **Voice → Voice & pace**. **Automatic · best available**
+prefers Premium voices, then Enhanced voices for the book's language. Within the
+same quality tier it prefers the matching dialect. If only Standard voices are
+installed, it keeps the iOS default. Existing documents using the old System
+default automatically use this improved selection; explicitly saved voices are
+preserved.
+
+The picker groups installed voices by quality and shows their dialect. Select a
+voice, tap **Preview voice**, and tap **Apply** when you like it. Preview pauses
+book playback without advancing its position, counting preview time, or saving
+the trial voice. Stop the preview with its button or system media controls. It
+also stops when you leave the picker or put the app in the background.
+
+To install more voices, open **iPhone Settings → Accessibility → Read & Speak →
+Voices** (called **Spoken Content** on older iOS), choose English or Russian, and
+download an Enhanced or Premium variant if offered. Wait for the download to
+finish on Wi-Fi, then return to Readora. The picker refreshes on return; a manual
+**Refresh voices** button is also available. See [Apple's voice-download guide](https://support.apple.com/en-ie/111798)
+and [Read & Speak settings](https://support.apple.com/guide/iphone/iph96b214f0/ios).
+
+Apple controls which voices are available on each device and language. Readora
+cannot install Apple voices directly or bundle them in its IPA. This update uses
+higher-quality installed Apple voices; it does not add a cloud voice service or a
+new bundled neural model. Voice quality must be auditioned on the actual iPhone.
 
 ## Importing books and choosing a theme
 
@@ -90,7 +118,8 @@ contains only an iOS platform target.
 Automated tests exercise sentence parsing, imports, SQLite transactions,
 bookmarks/trash, playback state and cancellation, native speech callback mapping,
 the create/play/bookmark UI flow, EPUB spine order and protection handling, book-import
-previews/errors/cancellation, theme changes and persistence, and IPA version/packaging checks.
+previews/errors/cancellation, theme changes and persistence, quality-ranked voice selection,
+voice preview cancellation and state isolation, and IPA version/packaging checks.
 CI also compiles and runs `tool/test_pdf.swift` against the same PDFKit extractor used
 on iPhone, covering real Unicode/page-order fixtures, blank and corrupt PDFs, size
 limits, and encrypted PDFs.

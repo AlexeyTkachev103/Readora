@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../domain/speech_engine.dart';
+import '../domain/voice_catalog.dart';
 
 class IosSpeechEngine implements SpeechEngine {
   IosSpeechEngine(this._tts, {required this.activate});
@@ -9,6 +10,7 @@ class IosSpeechEngine implements SpeechEngine {
   Completer<void>? _active;
   void Function()? _started;
   int _generation = 0;
+  List<SpeechVoice>? _cachedVoices;
 
   Future<void> initialize() async {
     // Completion is tracked by callbacks because flutter_tts does not resolve
@@ -36,21 +38,29 @@ class IosSpeechEngine implements SpeechEngine {
   @override
   Future<List<SpeechVoice>> voices() async {
     final raw = await _tts.getVoices;
-    return (raw as List)
+    final voices = (raw as List)
         .whereType<Map>()
         .map(
           (v) => SpeechVoice(
             id: v['identifier']?.toString() ?? '',
             name: v['name']?.toString() ?? 'System voice',
             language: v['locale']?.toString() ?? '',
+            quality: switch (v['quality']?.toString().toLowerCase()) {
+              'premium' => VoiceQuality.premium,
+              'enhanced' => VoiceQuality.enhanced,
+              _ => VoiceQuality.standard,
+            },
           ),
         )
         .where(
           (v) =>
               v.id.isNotEmpty &&
-              (v.language.startsWith('en') || v.language.startsWith('ru')),
+              (VoiceCatalog.matchesLanguage(v, 'en') ||
+                  VoiceCatalog.matchesLanguage(v, 'ru')),
         )
         .toList();
+    _cachedVoices = voices;
+    return voices;
   }
 
   @override
@@ -62,7 +72,24 @@ class IosSpeechEngine implements SpeechEngine {
     required void Function() onStarted,
   }) async {
     final generation = ++_generation;
-    if (!await _tts.isLanguageAvailable(language)) {
+    final available = _cachedVoices ?? await voices();
+    if (generation != _generation) return;
+    final selected = voiceId.isEmpty
+        ? VoiceCatalog.automatic(available, language)
+        : available
+              .where(
+                (voice) =>
+                    voice.id == voiceId &&
+                    VoiceCatalog.matchesLanguage(voice, language),
+              )
+              .firstOrNull;
+    if (voiceId.isNotEmpty && selected == null) {
+      throw StateError(
+        'The selected voice is unavailable. Choose Automatic or download it again in iPhone Settings.',
+      );
+    }
+    final spokenLanguage = selected?.language ?? language;
+    if (!await _tts.isLanguageAvailable(spokenLanguage)) {
       throw StateError(
         'No voice for this language. Download a voice in iPhone Accessibility settings.',
       );
@@ -72,19 +99,20 @@ class IosSpeechEngine implements SpeechEngine {
       throw StateError('Audio is busy. Try again after the interruption.');
     }
     if (generation != _generation) return;
-    await _tts.setLanguage(language);
+    await _tts.setLanguage(spokenLanguage);
     if (generation != _generation) return;
-    if (voiceId.isNotEmpty) {
-      final available = await voices();
-      if (!available.any(
-        (v) =>
-            v.id == voiceId && v.language.startsWith(language.substring(0, 2)),
-      )) {
-        throw StateError(
-          'The selected voice is unavailable. Choose System default.',
-        );
+    if (selected != null) {
+      final applied = await _tts.setVoice({'identifier': selected.id});
+      if (generation != _generation) return;
+      if (applied != 1) {
+        _cachedVoices = null;
+        if (voiceId.isNotEmpty) {
+          throw StateError(
+            'This voice could not be loaded. Download it again or choose Automatic.',
+          );
+        }
+        await _tts.clearVoice();
       }
-      await _tts.setVoice({'identifier': voiceId});
     }
     if (generation != _generation) return;
     await _tts.setSpeechRate((.5 * speed).clamp(.25, 1));
@@ -112,6 +140,7 @@ class IosSpeechEngine implements SpeechEngine {
   @override
   Future<void> stop() async {
     _generation++;
+    _cachedVoices = null;
     _started = null;
     final pending = _active;
     await _tts.stop();

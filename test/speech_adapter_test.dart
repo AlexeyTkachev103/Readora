@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:readora/infrastructure/ios_speech_engine.dart';
+import 'package:readora/domain/speech_engine.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -104,6 +105,7 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
             if (call.method == 'isLanguageAvailable') return true;
+            if (call.method == 'getVoices') return <Map<String, String>>[];
             if (call.method == 'speak') {
               ServicesBinding.instance.channelBuffers.push(
                 'flutter_tts',
@@ -130,4 +132,176 @@ void main() {
       );
     },
   );
+  test(
+    'quality metadata is preserved and automatic chooses a higher-quality voice',
+    () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            if (call.method == 'getVoices') {
+              return [
+                {
+                  'identifier': 'basic',
+                  'name': 'Basic',
+                  'locale': 'en-US',
+                  'quality': 'default',
+                },
+                {
+                  'identifier': 'enhanced',
+                  'name': 'Enhanced',
+                  'locale': 'en-US',
+                  'quality': 'enhanced',
+                },
+                {
+                  'identifier': 'premium',
+                  'name': 'Premium',
+                  'locale': 'en-US',
+                  'quality': 'premium',
+                },
+                {
+                  'identifier': 'ru',
+                  'name': 'Russian',
+                  'locale': 'ru-RU',
+                  'quality': 'premium',
+                },
+              ];
+            }
+            if (call.method == 'isLanguageAvailable') return true;
+            return 1;
+          });
+      final engine = IosSpeechEngine(FlutterTts(), activate: () async => true);
+      await engine.initialize();
+      expect(
+        (await engine.voices()).where((v) => v.id == 'premium').single.quality,
+        VoiceQuality.premium,
+      );
+      var speaking = engine.speak(
+        'Hello.',
+        language: 'en-US',
+        voiceId: '',
+        speed: 1,
+        onStarted: () {},
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(calls.lastWhere((c) => c.method == 'setVoice').arguments, {
+        'identifier': 'premium',
+      });
+      await emit('speak.onComplete');
+      await speaking;
+      speaking = engine.speak(
+        'Hello.',
+        language: 'en-US',
+        voiceId: 'enhanced',
+        speed: 1,
+        onStarted: () {},
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(calls.lastWhere((c) => c.method == 'setVoice').arguments, {
+        'identifier': 'enhanced',
+      });
+      await emit('speak.onComplete');
+      await speaking;
+    },
+  );
+
+  test(
+    'unavailable explicit voice fails without silently substituting a voice',
+    () async {
+      final engine = IosSpeechEngine(FlutterTts(), activate: () async => true);
+      await engine.initialize();
+      await expectLater(
+        engine.speak(
+          'Hello',
+          language: 'en-US',
+          voiceId: 'removed',
+          speed: 1,
+          onStarted: () {},
+        ),
+        throwsStateError,
+      );
+      expect(calls.where((c) => c.method == 'speak'), isEmpty);
+    },
+  );
+
+  test(
+    'cancellation during voice lookup never starts an obsolete utterance',
+    () async {
+      final lookup = Completer<List<Map<String, String>>>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            if (call.method == 'getVoices') return lookup.future;
+            if (call.method == 'isLanguageAvailable') return true;
+            return 1;
+          });
+      final engine = IosSpeechEngine(FlutterTts(), activate: () async => true);
+      await engine.initialize();
+      final speaking = engine.speak(
+        'Cancelled.',
+        language: 'en-US',
+        voiceId: '',
+        speed: 1,
+        onStarted: () {},
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await engine.stop();
+      lookup.complete([
+        {
+          'identifier': 'premium',
+          'name': 'Premium',
+          'locale': 'en-US',
+          'quality': 'premium',
+        },
+      ]);
+      await speaking;
+      expect(
+        calls.where((c) => c.method == 'speak' || c.method == 'setVoice'),
+        isEmpty,
+      );
+    },
+  );
+  test('native voice rejection falls back only for Automatic', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          if (call.method == 'getVoices') {
+            return [
+              {
+                'identifier': 'premium',
+                'name': 'Premium',
+                'locale': 'en-US',
+                'quality': 'premium',
+              },
+            ];
+          }
+          if (call.method == 'isLanguageAvailable') return true;
+          if (call.method == 'setVoice') return 0;
+          return 1;
+        });
+    final engine = IosSpeechEngine(FlutterTts(), activate: () async => true);
+    await engine.initialize();
+    final speaking = engine.speak(
+      'Hello',
+      language: 'en-US',
+      voiceId: '',
+      speed: 1,
+      onStarted: () {},
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(calls.where((c) => c.method == 'clearVoice').length, 1);
+    await emit('speak.onComplete');
+    await speaking;
+    calls.clear();
+    await expectLater(
+      engine.speak(
+        'Hello',
+        language: 'en-US',
+        voiceId: 'premium',
+        speed: 1,
+        onStarted: () {},
+      ),
+      throwsStateError,
+    );
+    expect(calls.where((c) => c.method == 'speak'), isEmpty);
+  });
 }

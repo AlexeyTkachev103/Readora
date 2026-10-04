@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -5,6 +6,7 @@ import '../application/playback_controller.dart';
 import '../domain/document.dart';
 import '../domain/library_repository.dart';
 import '../domain/speech_engine.dart';
+import '../domain/voice_catalog.dart';
 import 'shared.dart';
 
 class ReaderPage extends StatefulWidget {
@@ -413,30 +415,77 @@ class VoiceSettingsPage extends StatefulWidget {
   State<VoiceSettingsPage> createState() => _VoiceSettingsPageState();
 }
 
-class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
+class _VoiceSettingsPageState extends State<VoiceSettingsPage>
+    with WidgetsBindingObserver {
   List<SpeechVoice>? _voices;
   String? _error;
   late String _voice;
   late double _speed;
   bool _saving = false;
+  bool _loading = true;
+  int _loadGeneration = 0;
+
   @override
   void initState() {
     super.initState();
     _voice = widget.player.document!.voiceId;
     _speed = widget.player.document!.speed;
+    WidgetsBinding.instance.addObserver(this);
+    widget.player.addListener(_changed);
     _load();
   }
 
-  Future<void> _load() async {
-    try {
-      final language = widget.player.document!.language.substring(0, 2);
-      final voices = (await widget.player.speech.voices())
-          .where((v) => v.language.startsWith(language))
-          .toList();
-      if (mounted) setState(() => _voices = voices);
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.player.removeListener(_changed);
+    unawaited(widget.player.stopPreview().catchError((Object _) {}));
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _load();
+    } else {
+      unawaited(widget.player.stopPreview().catchError((Object _) {}));
     }
+  }
+
+  Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final voices = VoiceCatalog.ranked(
+        await widget.player.speech.voices(),
+        widget.player.document!.language,
+      );
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _voices = voices);
+      }
+    } catch (_) {
+      if (mounted && generation == _loadGeneration) {
+        setState(
+          () => _error = 'Could not load iPhone voices. Try Refresh voices.',
+        );
+      }
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _choose(String id) async {
+    await widget.player.stopPreview();
+    if (mounted) setState(() => _voice = id);
   }
 
   Future<void> _save() async {
@@ -448,66 +497,258 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
     if (mounted) setState(() => _saving = false);
   }
 
-  @override
-  Widget build(BuildContext context) => CupertinoPageScaffold(
-    navigationBar: CupertinoNavigationBar(
-      middle: const Text('Voice & pace'),
-      trailing: CupertinoButton(
-        padding: EdgeInsets.zero,
-        onPressed: _saving ? null : _save,
-        child: _saving
-            ? const CupertinoActivityIndicator()
-            : const Text('Apply'),
-      ),
-    ),
-    child: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text('A PACE THAT FEELS LIKE YOU', style: eyebrowStyle(context)),
-          const SizedBox(height: 16),
-          Text(
-            '${_speed.toStringAsFixed(2)}×',
-            style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w600),
-          ),
-          CupertinoSlider(
-            value: _speed,
-            min: .5,
-            max: 2,
-            divisions: 30,
-            onChanged: (v) => setState(() => _speed = v),
-          ),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [Text('Slower'), Text('Faster')],
-          ),
-          const SizedBox(height: 28),
-          Text('VOICE', style: eyebrowStyle(context)),
-          const SizedBox(height: 12),
-          _voiceRow('', 'System default'),
-          if (_voices == null && _error == null)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: CupertinoActivityIndicator(),
-            ),
-          if (_error != null) Text(_error!, style: secondaryStyle(context)),
-          for (final v in _voices ?? <SpeechVoice>[])
-            _voiceRow(v.id, '${v.name} · ${v.language}'),
-          const SizedBox(height: 20),
-          Text(
-            'Voices are provided by iOS. More voices can be downloaded in iPhone Accessibility settings. '
-            'Changes apply to this document and restart its current part.',
-            style: secondaryStyle(context),
+  Future<void> _downloadHelp() async {
+    await widget.player.stopPreview();
+    if (!mounted) return;
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Add more natural voices'),
+        content: const Text(
+          'Open iPhone Settings → Accessibility → Read & Speak → Voices. On older iOS versions, look for Spoken Content instead.\n\nChoose English or Russian, then download an Enhanced or Premium voice if offered. Use Wi-Fi and wait for the download to finish.\n\nReturn to Readora. Your new voices will appear automatically, or tap Refresh voices. Availability depends on your iPhone and language.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Done'),
           ),
         ],
       ),
-    ),
-  );
-  Widget _voiceRow(String id, String title) => CupertinoButton(
+    );
+  }
+
+  String _qualityLabel(VoiceQuality quality) => switch (quality) {
+    VoiceQuality.standard => 'Standard',
+    VoiceQuality.enhanced => 'Enhanced',
+    VoiceQuality.premium => 'Premium',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final voices = _voices ?? <SpeechVoice>[];
+    final automatic = VoiceCatalog.automatic(
+      voices,
+      widget.player.document!.language,
+    );
+    final selected = voices.where((voice) => voice.id == _voice).firstOrNull;
+    final missing = !_loading && _voice.isNotEmpty && selected == null;
+    final enabled = !_saving && !_loading && !missing;
+    final previewing = widget.player.previewing;
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(
+        middle: const Text('Voice & pace'),
+        trailing: CupertinoButton(
+          key: const Key('voiceApply'),
+          padding: EdgeInsets.zero,
+          onPressed: enabled ? _save : null,
+          child: _saving
+              ? const CupertinoActivityIndicator()
+              : const Text('Apply'),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+                children: [
+                  Text('FIND A VOICE YOU ENJOY', style: eyebrowStyle(context)),
+                  const SizedBox(height: 14),
+                  Text(
+                    'A more natural listen.',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w600,
+                      color: ink.resolveFrom(context),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Automatic prefers Premium, then Enhanced voices downloaded on this iPhone.',
+                    style: secondaryStyle(context),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Text(
+                        '${_speed.toStringAsFixed(2)}×',
+                        style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: CupertinoSlider(
+                          value: _speed,
+                          min: .5,
+                          max: 2,
+                          divisions: 30,
+                          onChanged: _saving
+                              ? null
+                              : (value) {
+                                  setState(() => _speed = value);
+                                  unawaited(
+                                    widget.player.stopPreview().catchError(
+                                      (Object _) {},
+                                    ),
+                                  );
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _voiceRow(
+                    '',
+                    'Automatic · best available',
+                    automatic == null
+                        ? 'Uses the iOS voice until a higher-quality voice is downloaded.'
+                        : '${automatic.name} · ${_qualityLabel(automatic.quality)} · ${automatic.language}',
+                  ),
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: CupertinoActivityIndicator(),
+                    ),
+                  if (_error != null)
+                    Text(_error!, style: secondaryStyle(context)),
+                  if (missing)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'Your saved voice is no longer available. Choose Automatic or download that voice again.',
+                        style: secondaryStyle(context),
+                      ),
+                    ),
+                  if (!_loading &&
+                      !voices.any(
+                        (voice) => voice.quality != VoiceQuality.standard,
+                      ))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(
+                        'No Enhanced or Premium voices found for this language yet. Add one in iPhone Settings for more natural speech.',
+                        style: secondaryStyle(context),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  CupertinoButton(
+                    key: const Key('voiceDownloadHelp'),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    onPressed: () => guarded(context, _downloadHelp),
+                    child: const Text('How to add more voices'),
+                  ),
+                  CupertinoButton(
+                    key: const Key('voiceRefresh'),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    onPressed: _loading
+                        ? null
+                        : () => guarded(context, () async {
+                            await widget.player.stopPreview();
+                            await _load();
+                          }),
+                    child: const Text('Refresh voices'),
+                  ),
+                  const SizedBox(height: 12),
+                  for (final quality in VoiceQuality.values.reversed)
+                    if (voices.any((voice) => voice.quality == quality)) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          '${_qualityLabel(quality).toUpperCase()} VOICES',
+                          style: eyebrowStyle(context),
+                        ),
+                      ),
+                      for (final voice in voices.where(
+                        (voice) => voice.quality == quality,
+                      ))
+                        _voiceRow(
+                          voice.id,
+                          voice.name,
+                          '${_qualityLabel(voice.quality)} · ${voice.language}',
+                        ),
+                    ],
+                  const SizedBox(height: 20),
+                  Text(
+                    'Apple provides these voices. Once downloaded, they work offline. Your book text stays on this iPhone.',
+                    style: secondaryStyle(context),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+              decoration: BoxDecoration(
+                color: canvas.resolveFrom(context),
+                border: Border(
+                  top: BorderSide(
+                    color: CupertinoColors.separator.resolveFrom(context),
+                    width: .5,
+                  ),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    selected?.name ??
+                        (_voice.isEmpty
+                            ? automatic?.name ?? 'Automatic voice'
+                            : 'Voice unavailable'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: secondaryStyle(context).copyWith(fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  CupertinoButton.filled(
+                    key: const Key('voicePreview'),
+                    onPressed: previewing
+                        ? () => guarded(context, widget.player.stopPreview)
+                        : enabled
+                        ? () => guarded(
+                            context,
+                            () => widget.player.previewVoice(_voice, _speed),
+                          )
+                        : null,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          previewing
+                              ? CupertinoIcons.stop_fill
+                              : CupertinoIcons.play_fill,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(previewing ? 'Stop preview' : 'Preview voice'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.player.previewError ??
+                        'Preview pauses your book and keeps your place.',
+                    style: secondaryStyle(context).copyWith(fontSize: 12),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _voiceRow(String id, String title, String detail) => CupertinoButton(
+    key: Key('voiceOption_$id'),
     padding: EdgeInsets.zero,
-    onPressed: () => setState(() => _voice = id),
+    onPressed: _saving ? null : () => guarded(context, () => _choose(id)),
     child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -519,13 +760,26 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                color: CupertinoColors.label.resolveFrom(context),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: CupertinoColors.label.resolveFrom(context),
+                    fontSize: 17,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  detail,
+                  style: secondaryStyle(context).copyWith(fontSize: 13),
+                ),
+              ],
             ),
           ),
+          const SizedBox(width: 12),
           if (_voice == id) const Icon(CupertinoIcons.check_mark, size: 20),
         ],
       ),

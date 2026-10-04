@@ -14,15 +14,19 @@ class ReadoraAudioHandler extends BaseAudioHandler {
           ? null
           : MediaItem(
               id: d.id,
-              title: d.title,
+              title: player.previewing ? 'Voice preview' : d.title,
               album: 'Readora',
-              artist: 'Part ${d.currentIndex + 1} of ${d.segments.length}',
+              artist: player.previewing
+                  ? 'Voice & pace'
+                  : 'Part ${d.currentIndex + 1} of ${d.segments.length}',
             ),
     );
     playbackState.add(
       PlaybackState(
         controls: d == null
             ? []
+            : player.previewing
+            ? [MediaControl.stop]
             : [
                 MediaControl.skipToPrevious,
                 player.playing ? MediaControl.pause : MediaControl.play,
@@ -31,14 +35,16 @@ class ReadoraAudioHandler extends BaseAudioHandler {
               ],
         processingState: d == null
             ? AudioProcessingState.idle
+            : player.previewing
+            ? AudioProcessingState.ready
             : player.error != null
             ? AudioProcessingState.error
             : d.completed
             ? AudioProcessingState.completed
             : AudioProcessingState.ready,
-        playing: player.playing,
+        playing: player.audioActive,
         speed: d?.speed ?? 1,
-        errorMessage: player.error,
+        errorMessage: player.previewing ? null : player.error,
       ),
     );
   }

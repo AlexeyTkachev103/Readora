@@ -62,10 +62,10 @@ class _BootstrapState extends State<_Bootstrap> {
       });
       var active = false;
       player.addListener(() {
-        if (active && !player.playing) {
+        if (active && !player.audioActive) {
           unawaited(session.setActive(false).catchError((Object _) => false));
         }
-        active = player.playing;
+        active = player.audioActive;
       });
       final info = await PackageInfo.fromPlatform();
       if (mounted) {

@@ -20,6 +20,9 @@ class PlaybackController extends ChangeNotifier {
   late final Duration Function() _now;
   ReadDocument? document;
   bool playing = false;
+  bool previewing = false;
+  String? previewError;
+  bool get audioActive => playing || previewing;
   String? error;
   Duration? _startedAt;
   int _generation = 0;
@@ -39,12 +42,14 @@ class PlaybackController extends ChangeNotifier {
     await _halt();
     document = await library.get(value.id) ?? value;
     error = null;
+    previewError = null;
     notifyListeners();
   });
 
   Future<void> play() => _command(() async {
     final d = document;
     if (d == null || playing) return;
+    if (previewing) await _halt(notify: false);
     error = null;
     if (d.completed) document = d.copyWith(currentIndex: 0, completed: false);
     document = document!.copyWith(lastPlayedAt: DateTime.now());
@@ -134,18 +139,19 @@ class PlaybackController extends ChangeNotifier {
     _captureTime();
     await _save();
   });
-  Future<void> _halt() async {
+  Future<void> _halt({bool notify = true}) async {
     _generation++;
     _captureTime();
     _startedAt = null;
     playing = false;
+    previewing = false;
     _heartbeat?.cancel();
     try {
       await speech.stop();
     } finally {
       await _save();
     }
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   /// Pauses at a resumable sentence boundary; no paused wall time is counted.
@@ -191,10 +197,62 @@ class PlaybackController extends ChangeNotifier {
         if (resume) _start();
       });
 
+  Future<void> previewVoice(String voiceId, double speed) => _command(() async {
+    final d = document;
+    if (d == null) return;
+    if (!speed.isFinite || speed < .5 || speed > 2) {
+      throw ArgumentError('Speed must be between 0.5 and 2');
+    }
+    await _halt(notify: false);
+    previewError = null;
+    previewing = true;
+    final generation = ++_generation;
+    notifyListeners();
+    unawaited(_preview(generation, d.language, voiceId, speed));
+  });
+
+  Future<void> _preview(
+    int generation,
+    String language,
+    String voiceId,
+    double speed,
+  ) async {
+    Object? failure;
+    try {
+      await speech.speak(
+        language.startsWith('ru')
+            ? 'Привет! Это Readora. Выберите голос, с которым приятно слушать любимую книгу.'
+            : 'Welcome to Readora. Choose a voice you enjoy, and settle into your next good book.',
+        language: language,
+        voiceId: voiceId,
+        speed: speed,
+        onStarted: () {},
+      );
+    } catch (error) {
+      failure = error;
+    }
+    await _command(() async {
+      if (generation != _generation || !previewing) return;
+      previewing = false;
+      if (failure != null) {
+        previewError = 'Could not preview this voice: $failure';
+        try {
+          await speech.stop();
+        } catch (_) {}
+      }
+      notifyListeners();
+    });
+  }
+
+  Future<void> stopPreview() => _command(() async {
+    if (previewing) await _halt();
+  });
+
   Future<void> closeDocument() => _command(() async {
     await _halt();
     document = null;
     error = null;
+    previewError = null;
     notifyListeners();
   });
   Future<void> shutdown() => _command(_halt);
