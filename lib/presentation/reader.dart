@@ -95,7 +95,7 @@ class _ReaderPageState extends State<ReaderPage> {
     final value = await showCupertinoDialog<String>(
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('Keep this moment'),
+        title: const Text('Add bookmark'),
         content: Padding(
           padding: const EdgeInsets.only(top: 16),
           child: CupertinoTextField(
@@ -214,8 +214,9 @@ class _ReaderPageState extends State<ReaderPage> {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(
         previousPageTitle: 'Library',
-        middle: const Text('Now reading'),
+        middle: Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: CupertinoButton(
+          minimumSize: const Size.square(44),
           padding: EdgeInsets.zero,
           onPressed: _menu,
           child: const Icon(
@@ -228,39 +229,18 @@ class _ReaderPageState extends State<ReaderPage> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 10),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    d.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 25,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.6,
+                  CupertinoButton(
+                    minimumSize: const Size.square(44),
+                    padding: EdgeInsets.zero,
+                    onPressed: _jump,
+                    child: Text(
+                      'Part ${d.currentIndex + 1} of ${d.segments.length}',
+                      style: const TextStyle(fontSize: 15),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${d.language.startsWith('ru') ? 'Russian' : 'English'} · '
-                          '${d.completed ? 'Finished' : '${(d.progress * 100).round()}% read'}',
-                          style: secondaryStyle(context).copyWith(fontSize: 13),
-                        ),
-                      ),
-                      CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        onPressed: _jump,
-                        child: Text(
-                          '${d.currentIndex + 1} / ${d.segments.length}',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
                   ),
                   ProgressLine(value: d.progress),
                 ],
@@ -278,9 +258,9 @@ class _ReaderPageState extends State<ReaderPage> {
                   final current = i == d.currentIndex;
                   return Semantics(
                     selected: current,
-                    button: true,
                     label: 'Part ${i + 1}',
                     child: CupertinoButton(
+                      minimumSize: const Size.square(44),
                       padding: EdgeInsets.zero,
                       onPressed: () => guarded(context, () => p.seek(i)),
                       child: Container(
@@ -288,7 +268,7 @@ class _ReaderPageState extends State<ReaderPage> {
                         margin: const EdgeInsets.only(bottom: 4),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
-                          vertical: 14,
+                          vertical: 10,
                         ),
                         decoration: BoxDecoration(
                           color: current
@@ -296,7 +276,7 @@ class _ReaderPageState extends State<ReaderPage> {
                                     .resolveFrom(context)
                                     .withValues(alpha: .11)
                               : null,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(8),
                           border: Border(
                             left: BorderSide(
                               color: current
@@ -309,11 +289,11 @@ class _ReaderPageState extends State<ReaderPage> {
                         child: Text(
                           '${segment.kind == SegmentKind.listItem ? '• ' : ''}${segment.text}',
                           style: TextStyle(
-                            color: CupertinoColors.label.resolveFrom(context),
+                            color: ink.resolveFrom(context),
                             fontSize: segment.kind == SegmentKind.heading
-                                ? 23
+                                ? 22
                                 : 18,
-                            height: 1.6,
+                            height: 1.65,
                             fontWeight: segment.kind == SegmentKind.heading
                                 ? FontWeight.w600
                                 : FontWeight.w400,
@@ -329,7 +309,7 @@ class _ReaderPageState extends State<ReaderPage> {
               ),
             ),
             Container(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               decoration: BoxDecoration(
                 color: CupertinoColors.secondarySystemGroupedBackground
                     .resolveFrom(context),
@@ -359,6 +339,18 @@ class _ReaderPageState extends State<ReaderPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       CupertinoButton(
+                        minimumSize: const Size.square(44),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => guarded(context, p.stop),
+                        child: const Icon(
+                          CupertinoIcons.stop_fill,
+                          size: 20,
+                          semanticLabel: 'Stop',
+                        ),
+                      ),
+                      CupertinoButton(
+                        minimumSize: const Size.square(44),
+                        padding: EdgeInsets.zero,
                         onPressed: d.currentIndex > 0
                             ? () => guarded(context, p.previous)
                             : null,
@@ -368,29 +360,24 @@ class _ReaderPageState extends State<ReaderPage> {
                           semanticLabel: 'Previous part',
                         ),
                       ),
-                      CupertinoButton(
-                        onPressed: () => guarded(context, p.stop),
-                        child: const Icon(
-                          CupertinoIcons.stop_fill,
-                          size: 22,
-                          semanticLabel: 'Stop',
-                        ),
-                      ),
                       CupertinoButton.filled(
                         key: const Key('playPause'),
-                        padding: const EdgeInsets.all(17),
-                        borderRadius: BorderRadius.circular(40),
+                        minimumSize: const Size.square(56),
+                        padding: EdgeInsets.zero,
+                        borderRadius: BorderRadius.circular(28),
                         onPressed: () =>
                             guarded(context, p.playing ? p.pause : p.play),
                         child: Icon(
                           p.playing
                               ? CupertinoIcons.pause_fill
                               : CupertinoIcons.play_fill,
-                          size: 28,
+                          size: 24,
                           semanticLabel: p.playing ? 'Pause' : 'Play',
                         ),
                       ),
                       CupertinoButton(
+                        minimumSize: const Size.square(44),
+                        padding: EdgeInsets.zero,
                         onPressed: d.currentIndex < d.segments.length - 1
                             ? () => guarded(context, p.next)
                             : null,
@@ -402,39 +389,30 @@ class _ReaderPageState extends State<ReaderPage> {
                       ),
                       CupertinoButton(
                         key: const Key('addBookmark'),
+                        minimumSize: const Size.square(44),
+                        padding: EdgeInsets.zero,
                         onPressed: _bookmark,
                         child: const Icon(
                           CupertinoIcons.bookmark,
-                          size: 24,
+                          size: 20,
                           semanticLabel: 'Add bookmark',
                         ),
                       ),
                     ],
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      CupertinoButton(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        onPressed: () => Navigator.push(
-                          context,
-                          CupertinoPageRoute<void>(
-                            builder: (_) => VoiceSettingsPage(player: p),
-                          ),
-                        ),
-                        child: Text(
-                          'Voice · ${d.speed.toStringAsFixed(2)}×',
-                          style: const TextStyle(fontSize: 14),
-                        ),
+                  CupertinoButton(
+                    minimumSize: const Size.square(44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    onPressed: () => Navigator.push(
+                      context,
+                      CupertinoPageRoute<void>(
+                        builder: (_) => VoiceSettingsPage(player: p),
                       ),
-                      Text(
-                        '${Duration(milliseconds: d.listenedMs).inMinutes} min listened',
-                        style: secondaryStyle(context).copyWith(fontSize: 12),
-                      ),
-                    ],
+                    ),
+                    child: const Text(
+                      'Voice & pace',
+                      style: TextStyle(fontSize: 15),
+                    ),
                   ),
                 ],
               ),
@@ -577,6 +555,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage>
         middle: const Text('Voice & pace'),
         trailing: CupertinoButton(
           key: const Key('voiceApply'),
+          minimumSize: const Size.square(44),
           padding: EdgeInsets.zero,
           onPressed: enabled ? _save : null,
           child: _saving
@@ -591,58 +570,35 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage>
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
                 children: [
-                  Text('FIND A VOICE YOU ENJOY', style: eyebrowStyle(context)),
-                  const SizedBox(height: 14),
                   Text(
-                    'A more natural listen.',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w600,
-                      color: ink.resolveFrom(context),
+                    'Speed: ${_speed.toStringAsFixed(2)}×',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Semantics(
+                    label: 'Reading speed',
+                    child: CupertinoSlider(
+                      value: _speed,
+                      min: .5,
+                      max: 2,
+                      divisions: 30,
+                      onChanged: _saving
+                          ? null
+                          : (value) {
+                              setState(() => _speed = value);
+                              unawaited(
+                                widget.player.stopPreview().catchError(
+                                  (Object _) {},
+                                ),
+                              );
+                            },
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Automatic prefers Premium, then Enhanced voices downloaded on this iPhone.',
-                    style: secondaryStyle(context),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Text(
-                        '${_speed.toStringAsFixed(2)}×',
-                        style: const TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: CupertinoSlider(
-                          value: _speed,
-                          min: .5,
-                          max: 2,
-                          divisions: 30,
-                          onChanged: _saving
-                              ? null
-                              : (value) {
-                                  setState(() => _speed = value);
-                                  unawaited(
-                                    widget.player.stopPreview().catchError(
-                                      (Object _) {},
-                                    ),
-                                  );
-                                },
-                        ),
-                      ),
-                    ],
                   ),
                   const SizedBox(height: 12),
                   _voiceRow(
                     '',
                     'Automatic · best available',
                     automatic == null
-                        ? 'Uses the iOS voice until a higher-quality voice is downloaded.'
+                        ? 'Uses the default iOS voice.'
                         : '${automatic.name} · ${_qualityLabel(automatic.quality)} · ${automatic.language}',
                   ),
                   if (_loading)
@@ -667,19 +623,21 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage>
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(
-                        'No Enhanced or Premium voices found for this language yet. Add one in iPhone Settings for more natural speech.',
+                        'No Enhanced or Premium voices installed for this language.',
                         style: secondaryStyle(context),
                       ),
                     ),
                   const SizedBox(height: 12),
                   CupertinoButton(
                     key: const Key('voiceDownloadHelp'),
+                    minimumSize: const Size.square(44),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     onPressed: () => guarded(context, _downloadHelp),
                     child: const Text('How to add more voices'),
                   ),
                   CupertinoButton(
                     key: const Key('voiceRefresh'),
+                    minimumSize: const Size.square(44),
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     onPressed: _loading
                         ? null
@@ -695,8 +653,8 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage>
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
                         child: Text(
-                          '${_qualityLabel(quality).toUpperCase()} VOICES',
-                          style: eyebrowStyle(context),
+                          '${_qualityLabel(quality)} voices',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
                       for (final voice in voices.where(
@@ -708,11 +666,6 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage>
                           '${_qualityLabel(voice.quality)} · ${voice.language}',
                         ),
                     ],
-                  const SizedBox(height: 20),
-                  Text(
-                    'Apple provides these voices. Once downloaded, they work offline. Your book text stays on this iPhone.',
-                    style: secondaryStyle(context),
-                  ),
                 ],
               ),
             ),
@@ -743,6 +696,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage>
                   const SizedBox(height: 8),
                   CupertinoButton.filled(
                     key: const Key('voicePreview'),
+                    minimumSize: const Size.square(44),
                     onPressed: previewing
                         ? () => guarded(context, widget.player.stopPreview)
                         : enabled
@@ -761,7 +715,11 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage>
                           size: 18,
                         ),
                         const SizedBox(width: 10),
-                        Text(previewing ? 'Stop preview' : 'Preview voice'),
+                        Flexible(
+                          child: Text(
+                            previewing ? 'Stop preview' : 'Preview voice',
+                          ),
+                        ),
                       ],
                     ),
                   ),

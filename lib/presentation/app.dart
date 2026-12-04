@@ -170,7 +170,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     final choice = await showCupertinoModalPopup<String>(
       context: context,
       builder: (ctx) => CupertinoActionSheet(
-        title: const Text('Add to your library'),
+        title: const Text('Add document'),
         message: const Text('PDF · EPUB · Markdown · text'),
         actions: [
           CupertinoActionSheetAction(
@@ -216,17 +216,100 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     await _refresh();
   }
 
+  Widget _libraryContent(BuildContext context) {
+    if (_loading) return const Center(child: CupertinoActivityIndicator());
+    final error = _error;
+    if (error != null) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(error, style: const TextStyle(color: CupertinoColors.systemRed)),
+          CupertinoButton(onPressed: _refresh, child: const Text('Retry')),
+        ],
+      );
+    }
+    if (_docs.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+        children: [
+          Text(
+            'No documents yet',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: ink.resolveFrom(context)),
+          ),
+          const SizedBox(height: 8),
+          Center(
+            child: CupertinoButton(
+              minimumSize: const Size.square(44),
+              onPressed: () => _new(
+                const ImportedText(
+                  'Sample document',
+                  'Press Play to listen. Tap a sentence to jump to it.\n\n'
+                      'Readora remembers your place. Add a bookmark to return to a sentence.',
+                ),
+              ),
+              child: const Text('Try sample'),
+            ),
+          ),
+        ],
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+      itemCount: _docs.length,
+      separatorBuilder: (context, index) => Container(
+        height: .5,
+        color: CupertinoColors.separator.resolveFrom(context),
+      ),
+      itemBuilder: (context, index) {
+        final doc = _docs[index];
+        final status = doc.completed
+            ? 'Finished'
+            : doc.listenedMs == 0 && doc.currentIndex == 0
+            ? 'Not started'
+            : '${(doc.progress * 100).round()}% read';
+        return CupertinoButton(
+          key: ValueKey(doc.id),
+          minimumSize: const Size.square(44),
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          onPressed: () => _open(doc.id),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      doc.title,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: ink.resolveFrom(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(status, style: secondaryStyle(context)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              const Icon(CupertinoIcons.chevron_right, size: 16),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => CupertinoPageScaffold(
     navigationBar: CupertinoNavigationBar(
       backgroundColor: canvas,
       border: null,
-      middle: const Text(
-        'Readora',
-        style: TextStyle(fontWeight: FontWeight.w700),
-      ),
+      automaticallyImplyMiddle: false,
       leading: CupertinoButton(
         key: const Key('settings'),
+        minimumSize: const Size.square(44),
         padding: EdgeInsets.zero,
         onPressed: () => Navigator.of(context).push(
           CupertinoPageRoute<void>(
@@ -239,6 +322,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         child: const Icon(CupertinoIcons.gear, semanticLabel: 'Settings'),
       ),
       trailing: CupertinoButton(
+        minimumSize: const Size.square(44),
         padding: EdgeInsets.zero,
         onPressed: _trash,
         child: const Icon(CupertinoIcons.trash, semanticLabel: 'Trash'),
@@ -247,179 +331,15 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     child: SafeArea(
       child: Column(
         children: [
-          Expanded(
-            child: _loading
-                ? const Center(child: CupertinoActivityIndicator())
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                    children: [
-                      Text(
-                        'YOUR PERSONAL LISTENING LIBRARY',
-                        style: eyebrowStyle(context),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Words,\nat your pace.',
-                        style: TextStyle(
-                          fontSize: 38,
-                          height: 1.1,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -1.3,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'A little more room for the things you want to read.',
-                        style: secondaryStyle(context),
-                      ),
-                      const SizedBox(height: 28),
-                      if (_error != null) ...[
-                        Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: CupertinoColors.systemRed,
-                          ),
-                        ),
-                        CupertinoButton(
-                          onPressed: _refresh,
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                      if (_docs.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: cardDecoration(context),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                CupertinoIcons.book,
-                                size: 42,
-                                color: accent.resolveFrom(context),
-                              ),
-                              const SizedBox(height: 24),
-                              const Text(
-                                'Your next good listen',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Bring a PDF, an EPUB book, a Markdown file, or a note. Readora will keep your place.',
-                                style: secondaryStyle(context),
-                              ),
-                              const SizedBox(height: 24),
-                              CupertinoButton(
-                                padding: EdgeInsets.zero,
-                                onPressed: () => _new(
-                                  const ImportedText(
-                                    'Welcome to Readora',
-                                    '# Welcome to Readora\n\nYour words deserve a little room. '
-                                        'Press play to listen, or tap any sentence to start there.\n\n'
-                                        'Readora keeps your place, even when you close the app. '
-                                        'Add a bookmark whenever something is worth returning to.',
-                                  ),
-                                ),
-                                child: const Text('Try a short read  →'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (_docs.isNotEmpty) ...[
-                        Text(
-                          '${_docs.length} ${_docs.length == 1 ? 'DOCUMENT' : 'DOCUMENTS'}',
-                          style: eyebrowStyle(context),
-                        ),
-                        const SizedBox(height: 12),
-                        for (final doc in _docs)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: CupertinoButton(
-                              padding: EdgeInsets.zero,
-                              onPressed: () => _open(doc.id),
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(20),
-                                decoration: cardDecoration(context),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(10),
-                                          decoration: BoxDecoration(
-                                            color: accent
-                                                .resolveFrom(context)
-                                                .withValues(alpha: .1),
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                          ),
-                                          child: Icon(
-                                            CupertinoIcons.book_fill,
-                                            color: accent.resolveFrom(context),
-                                            size: 24,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Text(
-                                            doc.title,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: CupertinoColors.label
-                                                  .resolveFrom(context),
-                                              fontSize: 19,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Icon(
-                                          CupertinoIcons.chevron_right,
-                                          size: 16,
-                                          color: muted.resolveFrom(context),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 18),
-                                    ProgressLine(value: doc.progress),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      '${doc.language.startsWith('ru') ? 'Russian' : 'English'} · '
-                                      '${doc.completed ? 'Finished' : '${(doc.progress * 100).round()}% read'} · '
-                                      '${doc.segmentCount} parts',
-                                      style: secondaryStyle(
-                                        context,
-                                      ).copyWith(fontSize: 13),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                      const SizedBox(height: 12),
-                      Center(
-                        child: Text(
-                          'ON YOUR IPHONE · AT YOUR PACE',
-                          style: eyebrowStyle(context).copyWith(fontSize: 10),
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
+          Expanded(child: _libraryContent(context)),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
             child: SizedBox(
               width: double.infinity,
               child: CupertinoButton.filled(
                 key: const Key('addDocument'),
-                borderRadius: BorderRadius.circular(16),
+                minimumSize: const Size.square(44),
+                borderRadius: BorderRadius.circular(12),
                 onPressed: _importing ? null : _add,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -429,7 +349,11 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                     else
                       const Icon(CupertinoIcons.add, size: 20),
                     const SizedBox(width: 10),
-                    Text(_importing ? 'Importing book…' : 'Add a document'),
+                    Flexible(
+                      child: Text(
+                        _importing ? 'Importing book…' : 'Add document',
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -501,6 +425,7 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
       middle: const Text('New document'),
       trailing: CupertinoButton(
         padding: EdgeInsets.zero,
+        minimumSize: const Size.square(44),
         key: const Key('saveDocument'),
         onPressed: _saving ? null : _save,
         child: _saving
@@ -512,8 +437,6 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          Text('GIVE IT A PLACE IN YOUR LIBRARY', style: eyebrowStyle(context)),
-          const SizedBox(height: 20),
           CupertinoTextField(
             key: const Key('documentTitle'),
             controller: _title,
@@ -544,8 +467,8 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${widget.input!.formatLabel} · READY TO READ',
-                    style: eyebrowStyle(context),
+                    '${widget.input!.formatLabel} preview',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -557,7 +480,7 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'The full extracted text will be saved for reading and listening. Original page layouts and images are not included.',
+                    'Only text is saved, not the original layout or images.',
                     style: secondaryStyle(context),
                   ),
                 ],
@@ -574,11 +497,6 @@ class _NewDocumentPageState extends State<NewDocumentPage> {
               padding: const EdgeInsets.all(16),
               textCapitalization: TextCapitalization.sentences,
             ),
-          const SizedBox(height: 14),
-          Text(
-            'A copy is saved on this iPhone. Your original file can stay exactly where it is.',
-            style: secondaryStyle(context),
-          ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 16),

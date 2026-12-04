@@ -34,8 +34,8 @@ Voice availability varies by device and language. See
 
 ## Importing documents
 
-On an empty library, tap **Try a short read** to start with the built-in sample.
-To bring your own document, tap **Add a document → Import from Files**. For PDF
+On an empty library, tap **Try sample** to start with the built-in sample.
+To bring your own document, tap **Add document → Import from Files**. For PDF
 and EPUB books, review the text preview before saving. Readora keeps the extracted
 text, not the original file, page layout, or images.
 
@@ -96,9 +96,8 @@ gh run list --workflow ios.yml
 gh run download <run-id> --dir action
 ```
 
-Artifacts are retained for 90 days. The local `action/` output contains
-`Readora-<version>+<build>-unsigned.ipa`, its `.ipa.sha256` checksum, and
-`build-info.json`. These generated files are ignored by Git.
+Each build uploads one file, `Readora-<version>+<build>-unsigned.ipa`, retained
+for 90 days. IPAs downloaded to `action/` are ignored by Git.
 
 CI adds `run_number - 1` to the patch version from `pubspec.yaml` and calculates
 `build = run_number * 100 + run_attempt`. Packaging verifies both values against

@@ -28,7 +28,7 @@ class VersionTests(unittest.TestCase):
                 version.resolve(*args)
 
 class PackageTests(unittest.TestCase):
-    def test_archive_contains_actual_executable_correct_version_and_checksum(self):
+    def test_packaging_produces_only_one_versioned_ipa(self):
         package = module("package_ipa")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -41,11 +41,15 @@ class PackageTests(unittest.TestCase):
                 "CFBundleShortVersionString": "0.1.0",
                 "CFBundleVersion": "101",
             }))
-            ipa = package.package(app, root / "action", "0.1.0", "101", "abcdef")
+            output = root / "action"
+            ipa = package.package(app, output, "0.1.0", "101")
+            self.assertEqual(ipa.name, "Readora-0.1.0+101-unsigned.ipa")
+            self.assertEqual(list(output.iterdir()), [ipa])
             with zipfile.ZipFile(ipa) as archive:
                 self.assertIn("Payload/Runner.app/Runner", archive.namelist())
-            self.assertEqual(len(ipa.with_suffix(".ipa.sha256").read_text().split()[0]),64)
-            self.assertTrue((root / "action" / "build-info.json").is_file())
+                info = plistlib.loads(archive.read("Payload/Runner.app/Info.plist"))
+                self.assertEqual(info["CFBundleShortVersionString"], "0.1.0")
+                self.assertEqual(info["CFBundleVersion"], "101")
 
     def test_wrong_binary_version_is_not_published(self):
         package = module("package_ipa")
@@ -59,7 +63,7 @@ class PackageTests(unittest.TestCase):
                 "CFBundleVersion": "1",
             }))
             with self.assertRaises(ValueError):
-                package.package(app,Path(folder)/"action","0.1.1","201","abcdef")
+                package.package(app, Path(folder) / "action", "0.1.1", "201")
 
 if __name__ == "__main__":
     unittest.main()

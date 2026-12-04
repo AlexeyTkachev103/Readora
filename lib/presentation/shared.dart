@@ -16,17 +16,20 @@ const canvas = CupertinoDynamicColor.withBrightness(
   color: Color(0xFFF6F4EF),
   darkColor: Color(0xFF151D1D),
 );
-const muted = CupertinoColors.systemGrey;
+const secondaryInk = CupertinoDynamicColor.withBrightness(
+  color: Color(0xFF555F60),
+  darkColor: Color(0xFFADBCBA),
+);
 TextStyle secondaryStyle(BuildContext context) => TextStyle(
   fontSize: 15,
   height: 1.5,
-  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+  color: secondaryInk.resolveFrom(context),
 );
 TextStyle eyebrowStyle(BuildContext context) => TextStyle(
   fontSize: 11,
   fontWeight: FontWeight.w600,
   letterSpacing: 1.6,
-  color: muted.resolveFrom(context),
+  color: secondaryInk.resolveFrom(context),
 );
 BoxDecoration cardDecoration(BuildContext context) => BoxDecoration(
   color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(context),

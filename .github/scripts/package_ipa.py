@@ -1,7 +1,5 @@
 """Package a real unsigned iOS .app and verify its embedded version."""
 import argparse
-import hashlib
-import json
 import os
 import plistlib
 import stat
@@ -9,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 
-def package(app, output, version, build, commit):
+def package(app, output, version, build):
     app = Path(app)
     with (app / "Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
@@ -36,15 +34,7 @@ def package(app, output, version, build, commit):
             raise ValueError("IPA archive failed integrity verification")
         if f"Payload/Runner.app/{executable.name}" not in archive.namelist():
             raise ValueError("IPA does not contain the application executable")
-    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-    archive_path.with_suffix(".ipa.sha256").write_text(f"{digest}  {archive_path.name}\n")
-    (output / "build-info.json").write_text(json.dumps({
-        "app": "Readora", "version": version, "build": build,
-        "bundle_id": info.get("CFBundleIdentifier"),
-        "signed": False, "commit": commit, "file": archive_path.name,
-        "bytes": archive_path.stat().st_size, "sha256": digest,
-    }, indent=2) + "\n")
-    print(f"{archive_path} ({archive_path.stat().st_size} bytes)\nSHA256: {digest}")
+    print(archive_path)
     return archive_path
 
 
@@ -54,6 +44,5 @@ if __name__ == "__main__":
     parser.add_argument("--output", default="action")
     parser.add_argument("--version", required=True)
     parser.add_argument("--build", required=True)
-    parser.add_argument("--commit", required=True)
     args = parser.parse_args()
-    package(args.app, args.output, args.version, args.build, args.commit)
+    package(args.app, args.output, args.version, args.build)

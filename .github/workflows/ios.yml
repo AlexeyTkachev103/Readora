@@ -66,18 +66,13 @@ jobs:
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
           APP_BUILD: ${{ steps.version.outputs.build }}
-          SOURCE_COMMIT: ${{ github.sha }}
         run: |
-          python3 .github/scripts/package_ipa.py --version "$APP_VERSION" \
-            --build "$APP_BUILD" --commit "$SOURCE_COMMIT"
-      - name: Upload IPA and checksums
+          python3 .github/scripts/package_ipa.py --version "$APP_VERSION" --build "$APP_BUILD"
+      - name: Upload IPA
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.version.outputs.artifact }}
-          path: |
-            action/*.ipa
-            action/*.sha256
-            action/build-info.json
+          path: action/Readora-${{ steps.version.outputs.version }}+${{ steps.version.outputs.build }}-unsigned.ipa
           if-no-files-found: error
           retention-days: 90
       - name: Publish build summary
@@ -89,6 +84,4 @@ jobs:
             echo "Readora $APP_VERSION (build $APP_BUILD)"
             echo ""
             echo "Unsigned IPA: download the artifact above and sign it with your sideloading tool."
-            echo ""
-            cat action/*.sha256
           } >> "$GITHUB_STEP_SUMMARY"

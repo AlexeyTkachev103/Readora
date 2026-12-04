@@ -22,9 +22,6 @@ class SettingsPage extends StatelessWidget {
           children: [
             CupertinoListSection.insetGrouped(
               header: const Text('Appearance'),
-              footer: const Text(
-                'System follows your iPhone’s appearance. Your choice is saved on this device.',
-              ),
               children: [
                 for (final mode in AppAppearance.values)
                   CupertinoListTile(
@@ -55,22 +52,10 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('READORA $versionLabel', style: eyebrowStyle(context)),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Your library stays on this iPhone. English and Russian use system voices. Download voices in iPhone Settings before listening offline.',
-                    style: secondaryStyle(context),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Pause and resume return to the beginning of the current text segment.',
-                    style: secondaryStyle(context),
-                  ),
-                ],
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                'Version $versionLabel',
+                style: secondaryStyle(context),
               ),
             ),
           ],

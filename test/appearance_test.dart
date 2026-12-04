@@ -83,10 +83,7 @@ void main() {
       var context = tester.element(find.text('Appearance'));
       expect(CupertinoTheme.brightnessOf(context), Brightness.dark);
       expect(accent.resolveFrom(context).toARGB32(), 0xFF83D3C5);
-      expect(
-        secondaryStyle(context).color,
-        CupertinoColors.secondaryLabel.resolveFrom(context),
-      );
+      expect(secondaryStyle(context).color!.toARGB32(), 0xFFADBCBA);
       expect(store.value, AppAppearance.dark);
       await tester.tap(find.text('Light'));
       await tester.pumpAndSettle();

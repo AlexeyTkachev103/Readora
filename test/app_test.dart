@@ -7,6 +7,7 @@ import 'package:readora/domain/document.dart';
 import 'package:readora/domain/library_repository.dart';
 import 'package:readora/domain/speech_engine.dart';
 import 'package:readora/presentation/app.dart';
+import 'package:readora/presentation/shared.dart';
 
 class MemoryLibrary implements LibraryRepository {
   final docs = <String, ReadDocument>{};
@@ -245,12 +246,14 @@ void main() {
   });
 
   testWidgets(
-    'small phone layout exposes import and version without overflow',
+    'empty library stays minimal and exposes import and version at large text sizes',
     (tester) async {
       tester.view.physicalSize = const Size(375, 667);
       tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final library = MemoryLibrary();
       final player = PlaybackController(
         library: library,
@@ -264,10 +267,123 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Your next good listen'), findsOneWidget);
+      expect(find.text('No documents yet'), findsOneWidget);
+      expect(find.text('Try sample'), findsOneWidget);
+      expect(find.text('Add document'), findsOneWidget);
+      expect(find.text('Readora'), findsNothing);
+      expect(
+        find.textContaining('at your pace', findRichText: true),
+        findsNothing,
+      );
+      expect(find.textContaining('AT YOUR PACE'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('settings')));
+      await tester.pumpAndSettle();
+      expect(find.text('Version 0.1.0 (101)'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       player.dispose();
     },
   );
+
+  for (final brightness in Brightness.values) {
+    testWidgets('library and reader work with large text in $brightness', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      const title = 'A book with a long title that wraps in the library';
+      const first = 'This sentence stays readable at a larger text size.';
+      final library = MemoryLibrary();
+      await library.insert(
+        ReadDocument(
+          id: 'book',
+          title: title,
+          source: first,
+          language: 'en-US',
+          segments: const [
+            SpeechSegment(first),
+            SpeechSegment('Next sentence.'),
+          ],
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      final player = PlaybackController(
+        library: library,
+        speech: SilentSpeech(),
+      );
+      addTearDown(player.dispose);
+      await tester.pumpWidget(
+        ReadoraApp(library: library, player: player, versionLabel: 'test'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No documents yet'), findsNothing);
+      expect(find.text('Not started'), findsOneWidget);
+      expect(find.bySemanticsLabel('Settings'), findsOneWidget);
+      expect(find.bySemanticsLabel('Trash'), findsOneWidget);
+      final status = find.text('Not started');
+      final libraryContext = tester.element(status);
+      expect(
+        _contrast(
+          tester.widget<Text>(status).style!.color!,
+          canvas.resolveFrom(libraryContext),
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('Part 1 of 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Play'), findsOneWidget);
+      expect(find.bySemanticsLabel('Add bookmark'), findsOneWidget);
+      expect(find.text('Voice & pace'), findsOneWidget);
+      final sentence = find.text(first);
+      final readerContext = tester.element(sentence);
+      final highlight = Color.alphaBlend(
+        accent.resolveFrom(readerContext).withValues(alpha: .11),
+        canvas.resolveFrom(readerContext),
+      );
+      expect(
+        _contrast(tester.widget<Text>(sentence).style!.color!, highlight),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(
+          buttonInk.resolveFrom(readerContext),
+          accent.resolveFrom(readerContext),
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      for (final label in [
+        'Stop',
+        'Previous part',
+        'Play',
+        'Next part',
+        'Add bookmark',
+      ]) {
+        final button = find.ancestor(
+          of: find.bySemanticsLabel(label),
+          matching: find.byType(CupertinoButton),
+        );
+        expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(44));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+}
+
+// Measure the composited foreground, since Cupertino secondary labels are translucent.
+double _contrast(Color foreground, Color background) {
+  final a = Color.alphaBlend(foreground, background).computeLuminance();
+  final b = background.computeLuminance();
+  return a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
 }

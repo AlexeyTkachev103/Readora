@@ -162,7 +162,7 @@ void main() {
         tester,
         content: [
           const SpeechSegment('First.'),
-          SpeechSegment(List.generate(11, (i) => 'Row $i.').join('\n')),
+          SpeechSegment(List.generate(13, (i) => 'Row $i.').join('\n')),
           const SpeechSegment('Last.'),
         ],
       );
