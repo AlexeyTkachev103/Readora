@@ -13,7 +13,7 @@ def resolve(base, run_number, attempt):
 
 
 def main():
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     base = re.search(r"^version:\s*(\S+)", (root / "pubspec.yaml").read_text(), re.M).group(1)
     version, build = resolve(base, int(os.environ["GITHUB_RUN_NUMBER"]), int(os.environ["GITHUB_RUN_ATTEMPT"]))
     output = f"version={version}\nbuild={build}\nartifact=Readora-ios-{version}-{build}\n"

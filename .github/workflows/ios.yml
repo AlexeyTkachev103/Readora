@@ -7,7 +7,7 @@ on:
       - 'lib/**'
       - 'ios/**'
       - 'test/**'
-      - 'tool/**'
+      - '.github/scripts/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'analysis_options.yaml'
@@ -48,13 +48,13 @@ jobs:
         run: flutter test --coverage
       - name: Test native PDF text extraction
         run: |
-          swiftc ios/Runner/PDFTextExtractor.swift tool/test_pdf.swift -o "$RUNNER_TEMP/readora-pdf-tests"
+          swiftc ios/Runner/PDFTextExtractor.swift .github/scripts/test_pdf.swift -o "$RUNNER_TEMP/readora-pdf-tests"
           "$RUNNER_TEMP/readora-pdf-tests"
       - name: Test versioning and IPA packaging
-        run: python3 -B -m unittest discover -s tool -p 'test_*.py'
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Resolve version and unique build number
         id: version
-        run: python3 tool/build_version.py
+        run: python3 .github/scripts/build_version.py
       - name: Build iPhone application
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
@@ -68,7 +68,7 @@ jobs:
           APP_BUILD: ${{ steps.version.outputs.build }}
           SOURCE_COMMIT: ${{ github.sha }}
         run: |
-          python3 tool/package_ipa.py --version "$APP_VERSION" \
+          python3 .github/scripts/package_ipa.py --version "$APP_VERSION" \
             --build "$APP_BUILD" --commit "$SOURCE_COMMIT"
       - name: Upload IPA and checksums
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

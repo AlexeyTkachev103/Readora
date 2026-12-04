@@ -5,10 +5,10 @@ import unittest
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = Path(__file__).resolve().parent
 
 def module(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "tool" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
     result = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(result)
     return result
